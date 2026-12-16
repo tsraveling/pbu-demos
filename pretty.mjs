@@ -1,0 +1,100 @@
+// @region app:pretty -- DEMO OUTPUT HELPERS
+// Terminal output helpers for live demos. No dependencies.
+import { inspect } from 'node:util'
+import readline from 'node:readline'
+import { content, marks, MAX_CONTENT_WIDTH } from './theme.js'
+
+const inPane = process.env.PBU_PANE === '1'
+const color = process.stdout.isTTY || process.env.FORCE_COLOR === '1'
+const interactive = process.stdin.isTTY || inPane
+
+const width = () => {
+  const framed = Number(process.env.DEMO_WIDTH)
+  const cols = framed > 0 ? framed : process.stdout.columns || 80
+  return Math.min(cols, MAX_CONTENT_WIDTH)
+}
+
+// Colors fall away when the output is piped somewhere without a terminal.
+const c = (fn) => (s) => (color ? fn(s) : String(s))
+
+export const bold = c(content.bold)
+export const dim = c(content.aside)
+export const red = c(content.fail)
+export const green = c(content.ok)
+export const yellow = c(content.warn)
+export const blue = c((s) => `\x1b[34m${s}\x1b[0m`)
+export const magenta = c(content.step)
+export const cyan = c(content.title)
+
+const label = c(content.label)
+const indent = (s) => s.split('\n').map((l) => '  ' + l).join('\n')
+
+export function title(text) {
+  const bar = marks.titleRule.repeat(width())
+  console.log(cyan(bar))
+  console.log(bold(cyan(text)) + dim('  ' + new Date().toLocaleTimeString()))
+  console.log(cyan(bar))
+}
+
+export function step(text) {
+  console.log('')
+  console.log(magenta(marks.step) + bold(text))
+}
+
+export function rule() {
+  console.log(dim(marks.dividerRule.repeat(width())))
+}
+
+// Prints `label = value` with full depth and color.
+export function show(name, value) {
+  const printed = inspect(value, { colors: color, depth: null, numericSeparator: true })
+  const tag = label(name + ' =')
+  console.log(printed.includes('\n') ? `${tag}\n${indent(printed)}` : `${tag} ${printed}`)
+}
+
+export const ok = (t) => console.log(green(marks.ok) + t)
+export const warn = (t) => console.log(yellow(marks.warn) + t)
+export const fail = (t) => console.log(red(marks.fail) + t)
+export const note = (t) => console.log(dim('  ' + t))
+export const table = (rows) => console.table(rows)
+
+export async function time(name, fn) {
+  const t0 = performance.now()
+  const result = await fn()
+  console.log(dim(name + ' took ') + c(content.timing)((performance.now() - t0).toFixed(1) + 'ms'))
+  return result
+}
+
+// Waits for Enter. Works in the pane, where the runner forwards the keystroke.
+export function pause(text = 'press enter') {
+  if (!interactive) {
+    console.log(dim('  ' + text + ' (skipped)'))
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+    rl.question(dim('\n  ' + text + ' '), () => {
+      rl.close()
+      resolve()
+    })
+  })
+}
+
+function report(kind, err) {
+  const frames = String(err?.stack || err)
+    .split('\n')
+    .filter((l) => !l.includes('node:internal'))
+    .slice(1, 4)
+  console.log('')
+  console.log(red(bold(kind + ': ')) + red(err?.message ?? String(err)))
+  frames.forEach((f) => console.log(dim(f.trim())))
+}
+
+process.on('uncaughtException', (e) => {
+  report('Error', e)
+  process.exit(1)
+})
+process.on('unhandledRejection', (e) => {
+  report('Rejected', e)
+  process.exit(1)
+})

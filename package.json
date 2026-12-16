@@ -1,0 +1,12 @@
+{
+  "name": "pbu-demos",
+  "version": "1.0.0",
+  "description": "Live JavaScript demos for screenshare teaching",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node run.mjs",
+    "check": "node run.mjs --selftest"
+  },
+  "license": "MIT"
+}
