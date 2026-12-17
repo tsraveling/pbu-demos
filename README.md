@@ -37,13 +37,16 @@ In a running demo.
 | Key | Action |
 |---|---|
 | `j` `k` or `↑` `↓` | Scroll the output |
-| `g` `G` | Top or bottom |
-| `enter` | Release a `pause()` |
+| `g` | Top. Stops the follow |
+| `G` | Bottom. Starts the follow |
+| `enter` | Release a `pause()` or a `nextPage()` |
 | `r` | Rerun |
 | `q` | Back to the list |
 | `ctrl-c` | Quit |
 
-The view stays at the top until you scroll, so a rerun always shows the opening of the demo. When output is taller than the pane the bottom border shows your position, such as `3-22/23`. The pane redraws on terminal resize, so you can change font size mid-session.
+The view follows the last line as the demo prints, so you always see the newest output. Scroll up and the follow stops, which lets you read back while the demo keeps running. Scroll to the bottom again, or press `G`, and the follow starts again. The footer shows `· G follow` only while the follow is off.
+
+When output is taller than the pane the bottom border shows your position, such as `3-22/23`. A `clear()` or `nextPage()` in the demo drops everything above it, so the pane starts over on a fresh page. The pane redraws on terminal resize, so you can change font size mid-session.
 
 ## Add a demo
 
@@ -77,6 +80,12 @@ Values.
 | `show(label, value)` | `label = value`, full depth, color, and `1_000_000` digit separators. Multi-line values indent under the label |
 | `table(rows)` | Box-drawn table. Takes an array of objects |
 
+Prose.
+
+| Call | Output |
+|---|---|
+| `tx(text)` | A paragraph in plain text, wrapped to the pane width and flush with the left edge. A blank line in the string starts a new paragraph. Color helpers inside the string do not break the wrap |
+
 Status lines.
 
 | Call | Output |
@@ -84,14 +93,29 @@ Status lines.
 | `ok(text)` | Green `✓` |
 | `warn(text)` | Yellow `!` |
 | `fail(text)` | Red `✗` |
-| `note(text)` | Quiet aside |
+| `note(text)` | Dim `✎` aside |
 
 Pacing.
 
 | Call | Output |
 |---|---|
 | `time(label, fn)` | Runs `fn`, prints the duration, and returns the result. Works with async functions |
-| `pause(text)` | Waits for Enter. Works in the pane, because the runner forwards the keystroke to the demo. Prints `(skipped)` and carries on when nothing can send one, such as a piped run |
+| `pause(text)` | Yellow `▌▌` prompt that waits for Enter. Works in the pane, because the runner forwards the keystroke to the demo. Prints `(skipped)` and carries on when nothing can send one, such as a piped run |
+| `clear()` | Wipes the screen and starts the page over. A piped run gets a divider rule instead, so the log keeps its content |
+| `nextPage(text)` | `pause()` then `clear()`. One page of the walkthrough at a time |
+
+Step through a long demo one screen at a time.
+
+```js
+step('Page one')
+tx('The problem, in a paragraph.')
+table(rows)
+
+await nextPage('enter for the fix')
+
+step('Page two')
+ok('and here it is')
+```
 
 Colors, for your own strings: `bold` `dim` `red` `green` `yellow` `blue` `magenta` `cyan`. Each takes a string and returns it wrapped.
 

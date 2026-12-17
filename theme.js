@@ -41,6 +41,7 @@ export const content = {
   warn: paint(FG.yellow),
   fail: paint(FG.red),
   timing: paint(FG.yellow),
+  pause: paint(FG.yellow),
   bold: paint(FG.bold),
 }
 
@@ -65,6 +66,8 @@ export const marks = {
   ok: '✓ ',
   warn: '! ',
   fail: '✗ ',
+  note: '✎ ',
+  pause: '▌▌ ',
   titleRule: '━',
   dividerRule: '─',
   ellipsis: '…',

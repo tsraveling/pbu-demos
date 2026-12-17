@@ -29,10 +29,15 @@ export const cyan = c(content.title)
 const label = c(content.label)
 const indent = (s) => s.split('\n').map((l) => '  ' + l).join('\n')
 
+const pauseMark = () => c(content.pause)(marks.pause)
+
+const ANSI = /\x1b\[[0-9;]*m/g
+const plainLen = (s) => s.replace(ANSI, '').length
+
 export function title(text) {
   const bar = marks.titleRule.repeat(width())
   console.log(cyan(bar))
-  console.log(bold(cyan(text)) + dim('  ' + new Date().toLocaleTimeString()))
+  console.log(bold(cyan(text)) + dim('  ' + new Date().toLocaleDateString()))
   console.log(cyan(bar))
 }
 
@@ -52,10 +57,32 @@ export function show(name, value) {
   console.log(printed.includes('\n') ? `${tag}\n${indent(printed)}` : `${tag} ${printed}`)
 }
 
+// A paragraph of plain text, wrapped to the pane. A blank line starts a new one.
+export function tx(text) {
+  const max = Math.max(20, width())
+  String(text).split(/\n\s*\n/).forEach((para, i) => {
+    if (i) console.log('')
+    let line = ''
+    for (const word of para.trim().split(/\s+/)) {
+      if (line && plainLen(line) + 1 + plainLen(word) > max) {
+        console.log(line)
+        line = word
+      } else line = line ? line + ' ' + word : word
+    }
+    if (line) console.log(line)
+  })
+}
+
+export const br = (n = 1) => {
+  for (let i = 0; i < n; i++) {
+    console.log("")
+  }
+}
+
 export const ok = (t) => console.log(green(marks.ok) + t)
 export const warn = (t) => console.log(yellow(marks.warn) + t)
 export const fail = (t) => console.log(red(marks.fail) + t)
-export const note = (t) => console.log(dim('  ' + t))
+export const note = (t) => console.log(dim(marks.note + t))
 export const table = (rows) => console.table(rows)
 
 export async function time(name, fn) {
@@ -65,19 +92,39 @@ export async function time(name, fn) {
   return result
 }
 
+// Set once stdin ends, so later pauses skip instead of waiting forever.
+let stdinSpent = false
+
 // Waits for Enter. Works in the pane, where the runner forwards the keystroke.
 export function pause(text = 'press enter') {
-  if (!interactive) {
-    console.log(dim('  ' + text + ' (skipped)'))
+  if (!interactive || stdinSpent || process.stdin.readableEnded) {
+    console.log(pauseMark() + dim(text + ' (skipped)'))
     return Promise.resolve()
   }
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-    rl.question(dim('\n  ' + text + ' '), () => {
-      rl.close()
+    let answered = false
+    rl.on('close', () => {
+      stdinSpent = !answered
       resolve()
     })
+    rl.question('\n' + pauseMark() + dim(text + ' '), () => {
+      answered = true
+      rl.close()
+    })
   })
+}
+
+// Wipes the screen. In the pane the runner drops everything printed above.
+export function clear() {
+  if (!color && !inPane) return rule()
+  process.stdout.write('\x1b[2J\x1b[3J\x1b[H')
+}
+
+// Waits, then starts a clean screen: one page of the walkthrough at a time.
+export async function nextPage(text = 'press enter') {
+  await pause(text)
+  clear()
 }
 
 function report(kind, err) {

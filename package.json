@@ -8,5 +8,8 @@
     "start": "node run.mjs",
     "check": "node run.mjs --selftest"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@faker-js/faker": "^10.6.0"
+  }
 }

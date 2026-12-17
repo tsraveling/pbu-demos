@@ -124,10 +124,11 @@ function drawPicker(demos, cursor) {
 }
 
 // @region app:child -- SPAWN AND WATCH
-function drawRun(file, lines, state, offset) {
+function drawRun(file, lines, state, offset, follow) {
+  const keys = 'j/k scroll · enter continue · r rerun · q list'
   out.write(ESC.clear + frame(lines, {
     heading: chrome.heading(prettyName(file)) + '  ' + state,
-    keys: chrome.hint('j/k scroll · enter continue · r rerun · q list'),
+    keys: chrome.hint(keys) + (follow ? '' : chrome.overflow(' · G follow')),
     offset,
   }))
 }
@@ -138,8 +139,10 @@ function runDemo(file, onFrame) {
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let buffer = ''
+  // A demo that clears the screen starts the pane over, so only the new page shows.
+  const SCREEN_CLEAR = /[\s\S]*\x1b\[2J(?:\x1b\[[0-9;]*[HJ])*/
   const push = (chunk) => {
-    buffer += chunk
+    buffer = (buffer + chunk).replace(SCREEN_CLEAR, '')
     onFrame(buffer.split('\n'), status.running('running'))
   }
   child.stdout.on('data', (d) => push(d.toString()))
@@ -183,17 +186,25 @@ function main() {
   let lines = []
   let state = ''
   let offset = 0
+  let follow = true
   let timer = null
 
+  // Lines visible inside the frame, and the offset that shows the last of them.
+  const page = () => Math.max(1, size().rows - 4)
+  const maxOffset = () => Math.max(0, lines.length - page())
+
   const render = () => {
-    if (selected) drawRun(selected, lines, state, offset)
-    else drawPicker(demos, cursor)
+    if (selected) {
+      if (follow) offset = maxOffset()
+      drawRun(selected, lines, state, offset, follow)
+    } else drawPicker(demos, cursor)
   }
 
   const start = () => {
     if (child) child.kill()
     lines = []
     offset = 0
+    follow = true
     state = status.running('starting')
     child = runDemo(selected, (l, s) => {
       lines = l
@@ -224,6 +235,7 @@ function main() {
     child = null
     selected = null
     offset = 0
+    follow = true
     render()
   }
 
@@ -250,11 +262,15 @@ function main() {
     if (key === '\x03') return quit()
 
     if (selected) {
-      const page = Math.max(1, size().rows - 4)
-      if (key === 'j' || key === '\x1b[B') offset += 1
-      else if (key === 'k' || key === '\x1b[A') offset = Math.max(0, offset - 1)
-      else if (key === 'G') offset = Math.max(0, lines.length - page)
-      else if (key === 'g') offset = 0
+      // Scrolling away from the last line stops the follow; reaching it again starts it.
+      if (key === 'j' || key === '\x1b[B') {
+        offset = Math.min(offset + 1, maxOffset())
+        follow = offset >= maxOffset()
+      } else if (key === 'k' || key === '\x1b[A') {
+        offset = Math.max(0, offset - 1)
+        follow = false
+      } else if (key === 'G') { offset = maxOffset(); follow = true }
+      else if (key === 'g') { offset = 0; follow = false }
       else if (key === 'r') { start(); return 'handled' }
       else if (key === 'q' || key === '\x1b') { toList(); return 'handled' }
       else if ((key === '\r' || key === '\n') && child?.stdin?.writable) child.stdin.write('\n')
@@ -293,6 +309,7 @@ function selftest() {
     last = frame(lines, {
       heading: chrome.heading(prettyName(target)) + '  ' + state,
       keys: chrome.hint('j/k scroll · enter continue · r rerun · q list'),
+      offset: lines.length,
     })
   })
   child.stdin.end()
