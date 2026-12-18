@@ -34,6 +34,30 @@ const pauseMark = () => c(content.pause)(marks.pause)
 const ANSI = /\x1b\[[0-9;]*m/g
 const plainLen = (s) => s.replace(ANSI, '').length
 
+// Breaks text into lines that fit the pane, less room for a marker.
+const wrap = (text, indent = 0) => {
+  const max = Math.max(20, width() - indent)
+  const lines = []
+  let line = ''
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    if (line && plainLen(line) + 1 + plainLen(word) > max) {
+      lines.push(line)
+      line = word
+    } else line = line ? line + ' ' + word : word
+  }
+  if (line) lines.push(line)
+  return lines.length ? lines : ['']
+}
+
+// A marked line that wraps, with later lines sitting under the first word.
+// `paint` colors the marker, `tint` the text.
+const marked = (mark, paint, text, tint = (s) => s) => {
+  const pad = ' '.repeat(plainLen(mark))
+  wrap(text, plainLen(mark)).forEach((line, i) =>
+    console.log((i ? pad : paint(mark)) + tint(line)),
+  )
+}
+
 export function title(text) {
   const bar = marks.titleRule.repeat(width())
   console.log(cyan(bar))
@@ -43,7 +67,10 @@ export function title(text) {
 
 export function step(text) {
   console.log('')
-  console.log(magenta(marks.step) + bold(text))
+  const pad = ' '.repeat(plainLen(marks.step))
+  wrap(text, plainLen(marks.step)).forEach((line, i) =>
+    console.log(i ? pad + bold(line) : magenta(marks.step) + bold(line)),
+  )
 }
 
 export function rule() {
@@ -57,19 +84,35 @@ export function show(name, value) {
   console.log(printed.includes('\n') ? `${tag}\n${indent(printed)}` : `${tag} ${printed}`)
 }
 
+// Node strips types by overwriting them with spaces, so the source comes back
+// full of gaps. Close them, then tidy what that leaves against a bracket.
+const tidy = (line) =>
+  line.replace(/^( *)(.*)$/, (_, lead, rest) =>
+    lead + rest.replace(/ {2,}/g, ' ').replace(/ ([),;])/g, '$1'))
+
+// Arrow functions stringify without their name, so put the binding back.
+const named = (fn) => {
+  const src = fn.toString()
+  if (!fn.name || /^(async )?(function|class)\b/.test(src) || src.startsWith(fn.name)) return src
+  return `const ${fn.name} = ${src}`
+}
+
+// Prints a function's own source, or any string, in a gutter.
+export function code(value) {
+  const src = typeof value === 'function' ? named(value) : String(value)
+  const lines = src.split('\n').map((l) => l.replace(/\s+$/, ''))
+  const indents = lines.slice(1).filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length)
+  const pad = indents.length ? Math.min(...indents) : 0
+  lines
+    .map((l, i) => (i ? l.slice(pad) : l))
+    .forEach((l) => console.log(dim(marks.codeBar) + c(content.code)(tidy(l))))
+}
+
 // A paragraph of plain text, wrapped to the pane. A blank line starts a new one.
 export function tx(text) {
-  const max = Math.max(20, width())
   String(text).split(/\n\s*\n/).forEach((para, i) => {
     if (i) console.log('')
-    let line = ''
-    for (const word of para.trim().split(/\s+/)) {
-      if (line && plainLen(line) + 1 + plainLen(word) > max) {
-        console.log(line)
-        line = word
-      } else line = line ? line + ' ' + word : word
-    }
-    if (line) console.log(line)
+    wrap(para).forEach((line) => console.log(line))
   })
 }
 
@@ -79,10 +122,10 @@ export const br = (n = 1) => {
   }
 }
 
-export const ok = (t) => console.log(green(marks.ok) + t)
-export const warn = (t) => console.log(yellow(marks.warn) + t)
-export const fail = (t) => console.log(red(marks.fail) + t)
-export const note = (t) => console.log(dim(marks.note + t))
+export const ok = (t) => marked(marks.ok, green, t)
+export const warn = (t) => marked(marks.warn, yellow, t)
+export const fail = (t) => marked(marks.fail, red, t)
+export const note = (t) => marked(marks.note, dim, t, dim)
 export const table = (rows) => console.table(rows)
 
 export async function time(name, fn) {

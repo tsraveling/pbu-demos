@@ -70,7 +70,7 @@ Structure.
 | Call | Output |
 |---|---|
 | `title(text)` | Cyan rule, bold heading, and the time of the run so the audience sees it reload |
-| `step(text)` | Magenta `▶` section marker |
+| `step(text)` | Magenta `▶` section marker. Wraps to the pane, with later lines under the first word |
 | `rule()` | Divider across the pane |
 
 Values.
@@ -79,6 +79,7 @@ Values.
 |---|---|
 | `show(label, value)` | `label = value`, full depth, color, and `1_000_000` digit separators. Multi-line values indent under the label |
 | `table(rows)` | Box-drawn table. Takes an array of objects |
+| `code(fn)` | Prints the function's own source in a `┃` gutter, dedented. Takes a string too, for a hand-written snippet. Type annotations are gone by then, because Node strips them before the file runs, so the listing shows plain JavaScript |
 
 Prose.
 
@@ -94,6 +95,9 @@ Status lines.
 | `warn(text)` | Yellow `!` |
 | `fail(text)` | Red `✗` |
 | `note(text)` | Dim `✎` aside |
+
+Every status line wraps to the pane width, and later lines sit under the first word rather than under the marker.
+
 
 Pacing.
 

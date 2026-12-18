@@ -43,6 +43,7 @@ export const content = {
   timing: paint(FG.yellow),
   pause: paint(FG.yellow),
   bold: paint(FG.bold),
+  code: paint(high ? FG.cyan : FG.faint),
 }
 
 export const status = {
@@ -68,6 +69,7 @@ export const marks = {
   fail: '✗ ',
   note: '✎ ',
   pause: '▌▌ ',
+  codeBar: '┃ ',
   titleRule: '━',
   dividerRule: '─',
   ellipsis: '…',

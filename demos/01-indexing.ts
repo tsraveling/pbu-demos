@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker'
-import { br, fail, nextPage, note, ok, pause, rule, show, step, table, title, tx, warn } from '../pretty.mjs'
+import { br, code, fail, nextPage, note, ok, pause, rule, show, step, table, title, tx, warn } from '../pretty.mjs'
 import { shuffle } from '../util/util.js'
 
 // SECTION: Data
@@ -180,6 +180,8 @@ if (skipTo <= 3) {
   step("Pick a column")
   tx("We are going to pick a sort column. How about last name?")
   note("Plenty of repeat last names in 1001 rows, so ties break on first name.")
+  code(byName)
+  br()
   show("Cash vs Abbott:", byName(johnny, { ...johnny, lastName: 'Abbott' }))
   show("Cash vs Young:", byName(johnny, { ...johnny, lastName: 'Young' }))
 
@@ -327,29 +329,33 @@ if (skipTo <= 5) {
   br(2)
 
   step("The index")
-  tx("Each entry is an age and a pointer to the row. Small rows, kept in age order. The main table never moves.")
-
-  tx("We're going to build an index by making a new array that just has the age, and the index of that record in the primary data array.")
-  buildAgeIndex()
   br()
+  tx("We're going to build an index by making a new array that just has the age, and the index of that record in the primary data array.")
+  code(buildAgeIndex)
+  br()
+  buildAgeIndex()
   ok("Built the age index.")
   show("Entries:", ageIndex.length)
   table(
     ageIndex
       .slice(0, 10)
-      .map(({ age, person }) => ({ age, name: person.firstName + ' ' + person.lastName })),
+      .map(({ age, person }) => ({ age, person: '* ' + person.firstName + ' ' + person.lastName })),
   )
-  note("The entry points at the row itself, not at its position, because inserts move positions.")
+  note("Our entry holds a pointer to the row, allowing immediate access. Postgres uses a binary page storage approach that's out of scope for us here, but makes lookup very fast at scale. InnoDB stores the primary key instead, and pays a second binary search to reach the row.")
 
   await pause("Same trick as chapter 4, on a smaller list.")
   br(2)
 
   step("Searching the index")
+  note("Chapter 4's loop, packaged.")
+  code(insertPoint)
+  br()
   resetWork()
   const first = insertPoint(ageIndex, (entry) => entry.age < RETIREMENT_AGE)
 
   show("First retired entry:", { position: first, age: ageIndex[first].age })
   show("That row:", ageIndex[first].person)
+  note("The count never touched the main table. This line did, and that is the second search InnoDB pays for.")
   show("Count:", ageIndex.length - first)
   show("Work:", work)
   rule()
@@ -441,6 +447,8 @@ if (skipTo <= 7) {
   ]
 
   step("One row becomes two items")
+  code(itemsFor)
+  br()
   table(itemsFor(johnny).map(({ pk, sk }) => ({ pk, sk })))
   note("Same person, two keys. The prefix says which question the key answers.")
 
