@@ -67,14 +67,24 @@ const byName = (a: Person, b: Person) => {
 }
 
 // position of the first row that is not before the target
-const insertPoint = <T>(rows: T[], isBefore: (row: T) => boolean) => {
+// textbooks call this a lower bound search
+// pass `watch` to narrate each halving
+const findBoundary = <T>(
+  rows: T[],
+  isBefore: (row: T) => boolean,
+  watch?: (row: T, at: number, below: boolean, done: boolean) => void,
+) => {
   let low = 0
   let high = rows.length
   while (low < high) {
     doWork()
     const mid = Math.floor((low + high) / 2)
-    if (isBefore(rows[mid])) low = mid + 1
-    else high = mid
+    const below = isBefore(rows[mid])
+    const nextLow = below ? mid + 1 : low
+    const nextHigh = below ? high : mid
+    watch?.(rows[mid], mid, below, nextLow === nextHigh)
+    low = nextLow
+    high = nextHigh
   }
   return low
 }
@@ -89,7 +99,7 @@ const buildAgeIndex = () => {
   ageIndex.sort((a, b) => a.age - b.age)
 }
 
-const skipTo = 5
+const skipTo = 1
 
 // SECTION: I. The Data
 
@@ -343,25 +353,37 @@ if (skipTo <= 5) {
   )
   note("Our entry holds a pointer to the row, allowing immediate access. Postgres uses a binary page storage approach that's out of scope for us here, but makes lookup very fast at scale. InnoDB stores the primary key instead, and pays a second binary search to reach the row.")
 
-  await pause("Same trick as chapter 4, on a smaller list.")
+  await pause("How can we use binary search with our new index?")
   br(2)
 
   step("Searching the index")
-  note("Chapter 4's loop, packaged.")
-  code(insertPoint)
-  br()
+  tx("Chapter 4 asked a yes or no question: is this the row? A range needs a different answer. This is the same halving, but it returns a boundary instead of a hit: the first entry that is not below the target. Everything past that point qualifies, so the count is subtraction.")
+  note("Chapter 6 calls the same function. The slot a new row drops into is the same boundary. Textbooks call this a lower bound search.")
+  code(findBoundary)
+  await pause("Okay, let's do it")
+  br(2)
   resetWork()
-  const first = insertPoint(ageIndex, (entry) => entry.age < RETIREMENT_AGE)
+  const first = findBoundary(
+    ageIndex,
+    (entry) => entry.age < RETIREMENT_AGE,
+    (entry, at, below, done) => {
+      const who = `Checking ${at}. It's ${entry.person.firstName} ${entry.person.lastName}, age ${entry.age}.`
+      if (done && below) ok(`${who} Under ${RETIREMENT_AGE}, so the next row up is the boundary!`)
+      else if (done) ok(`${who} ${RETIREMENT_AGE} or over, and nothing below it is. Boundary!`)
+      else if (below) fail(`${who} Under ${RETIREMENT_AGE}, so check higher half.`)
+      else note(`${who} age is correct, but maybe not the first record that is. Check lower half.`)
+    },
+  )
 
   show("First retired entry:", { position: first, age: ageIndex[first].age })
   show("That row:", ageIndex[first].person)
-  note("The count never touched the main table. This line did, and that is the second search InnoDB pays for.")
-  show("Count:", ageIndex.length - first)
+  note("This whole search happened only on the index, and we can get a count without ever checking the main table. If we want to retrieve the boundary record like this, we have to access the main table, which InnoDB would have used a binary search on PK to achieve.")
+  show("People 65 or older:", ageIndex.length - first)
   show("Work:", work)
   rule()
   ok("1001 work became " + work + ". Everything after that position is retired, so there is nothing left to count.")
 
-  await nextPage("enter for the bill")
+  await nextPage("let's look at the costs")
 }
 
 if (skipTo > 5) buildAgeIndex()
@@ -381,30 +403,35 @@ if (skipTo <= 6) {
 
   step("A new row")
   show("New person:", june)
-  tx("Reading got cheap. Now we pay for it.")
-  await pause("Two sorted structures. She has to land in the right place in both.")
+  br()
+  tx("Indexing makes lookups cheap. What's the catch?")
+  br()
+  tx("We now have to add June to *two* structures, and in an ordered way. No more simple `push(june)`!")
+  await pause("Ok ...")
   br(2)
 
   step("Slot in the main table")
   resetWork()
-  const nameSlot = insertPoint(data, (person) => byName(person, june) < 0)
+  tx("In order to insert June into our sorted people database, we have to first find the boundary where she will live.")
+  const nameSlot = findBoundary(data, (person) => byName(person, june) < 0)
+  ok("Did a binary search on the data; work expended: " + work)
   show("Slot:", nameSlot)
-  show("Work:", work)
   const nameWork = work
 
   const window = Math.max(0, nameSlot - 2)
   table(data.slice(window, nameSlot + 5).map((person, i) => ({ row: window + i, ...person })))
-  note("Four Carters already sit here. First name decides which one she goes ahead of.")
+  note("This is that section of data. June will be inserted above row " + nameSlot + ".")
 
   data.splice(nameSlot, 0, june)
-  ok("Inserted. Rows: " + data.length)
+  await pause("June is in place. The data is now ...")
+  table(data.slice(window, nameSlot + 5).map((person, i) => ({ row: window + i, ...person })))
 
   await pause("That is one index. We have two.")
   br(2)
 
   step("Slot in the age index")
   resetWork()
-  const ageSlot = insertPoint(ageIndex, (entry) => entry.age < june.age)
+  const ageSlot = findBoundary(ageIndex, (entry) => entry.age < june.age)
   show("Slot:", ageSlot)
   show("Work:", work)
   const ageWork = work
@@ -418,7 +445,9 @@ if (skipTo <= 6) {
   show("Writes requested:", 1)
   show("Searches performed:", 2)
   show("Total search work:", nameWork + ageWork)
+  br()
   tx("One write, two searches. Add a third index and every write costs three. That is the trade: reads get cheap, writes get expensive, and the cost grows with the number of indexes, not with the number of rows.")
+  br()
   warn("A JS array also shifts every later element on a splice. A SQL engine does not.")
   note("Real indexes are B-trees. An insert rewrites one page and splits it when full. The search is the same log n. The shifting is not.")
 
@@ -443,7 +472,11 @@ if (skipTo <= 7) {
       sk: `#NAME#${person.lastName.toUpperCase()}#${person.firstName.toUpperCase()}`,
       person,
     },
-    { pk: 'PEOPLE', sk: `#AGE#${pad(person.age)}#${person.lastName.toUpperCase()}`, person },
+    {
+      pk: 'PEOPLE',
+      sk: `#AGE#${pad(person.age)}#${person.lastName.toUpperCase()}`,
+      person
+    },
   ]
 
   step("One row becomes two items")
@@ -459,13 +492,19 @@ if (skipTo <= 7) {
   const items = data.flatMap(itemsFor).sort((a, b) => (a.sk < b.sk ? -1 : a.sk > b.sk ? 1 : 0))
   ok("Built " + items.length + " items from " + data.length + " rows.")
   table(items.slice(0, 10).map(({ pk, sk }) => ({ pk, sk })))
+  note("The first ten. Age keys, youngest first.")
+  br()
+  table(items.slice(-10).map(({ pk, sk }) => ({ pk, sk })))
+  note("The last ten. Name keys, end of the alphabet. Two shapes in one sorted keyspace, kept apart by the prefix.")
 
+  await pause("Sow how do we query this shape?")
+  br(2)
   step("Query by prefix")
   tx("A query is a binary search for the prefix, then a walk until the prefix stops matching. Both questions hit the same index.")
-
+  br()
   const beginsWith = (prefix: string) => {
     resetWork()
-    const start = insertPoint(items, (item) => item.sk < prefix)
+    const start = findBoundary(items, (item) => item.sk < prefix)
     const hits: Item[] = []
     for (let i = start; i < items.length && items[i].sk.startsWith(prefix); i++) {
       doWork()
@@ -487,6 +526,16 @@ if (skipTo <= 7) {
 
   rule()
   tx("Everybody at retirement age or over is the same search with a range end instead of a prefix: start at #AGE#065 and read to the end of the partition.")
+
+  step("So what did that buy us?")
+  tx("Not the walk. A SQL index does the same halving and the same read forward. What changed is that both questions live in one sorted keyspace, so items of different shapes end up next to each other.")
+  note("Put a person and their photos under the same partition key and one query returns both, contiguous, from one node. That is a join, paid once at write time instead of every read.")
+  note("The bill is the same as chapter 6. A second access pattern costs a second write.")
   warn("One partition for a whole table is a demo, not a design.")
-  note("Handing off for a proper look at Dynamo.")
+  br()
+  await pause("Any questions?")
+  br(2)
+  rule()
+  br()
+  ok("Handing off to Rafa for a proper look at Dynamo and single table design!")
 }
